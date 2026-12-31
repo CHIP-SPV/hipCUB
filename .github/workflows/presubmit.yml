@@ -33,13 +33,14 @@ jobs:
             source /etc/profile.d/modules.sh
           fi
           module use /space/pvelesko/modulefiles
-          module load oneapi/2025.0.4 llvm/22.0-native HIP/chipStar/main level-zero/dgpu HIP/rocPRIM/2026.04.08
+          module load oneapi/2025.0.4 llvm/22.0-native HIP/chipStar/main level-zero/dgpu
           module list
           rm -rf ~/.cache/chipStar build
           cmake -S . -B build \
             -DCMAKE_CXX_COMPILER="$(which hipcc)" \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TEST=ON \
+            -DDOWNLOAD_ROCPRIM=ON \
             -DAMDGPU_TEST_TARGETS="" \
             -DCMAKE_POLICY_VERSION_MINIMUM=3.5
           cmake --build build -j 8
