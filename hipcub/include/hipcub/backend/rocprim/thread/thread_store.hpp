@@ -29,6 +29,9 @@
 
 #ifndef HIPCUB_ROCPRIM_THREAD_THREAD_STORE_HPP_
 #define HIPCUB_ROCPRIM_THREAD_THREAD_STORE_HPP_
+
+#include <type_traits>
+
 BEGIN_HIPCUB_NAMESPACE
 
 enum CacheStoreModifier
@@ -96,7 +99,7 @@ HIPCUB_ASM_THREAD_STORE_GROUP(STORE_CS, "", "");
 template<CacheStoreModifier MODIFIER = STORE_DEFAULT, typename OutputIteratorT, typename T>
 __device__ __forceinline__ void ThreadStore(OutputIteratorT itr, T val)
 {
-    ThreadStore<MODIFIER>(&(*itr), val);
+    AsmThreadStore<MODIFIER, typename std::remove_reference<decltype(*itr)>::type>(&(*itr), val);
 }
 
 template<CacheStoreModifier MODIFIER = STORE_DEFAULT, typename T>

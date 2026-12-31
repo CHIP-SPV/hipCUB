@@ -36,6 +36,8 @@
 
 #include "common_test_header.hpp"
 
+#include <iterator>
+
 template<
     class T,
     hipcub::CacheLoadModifier LoadModifier,
@@ -402,6 +404,56 @@ TYPED_TEST(HipcubThreadOperationTests, Scan)
         HIP_CHECK(hipFree(device_input));
         HIP_CHECK(hipFree(device_output));
     }
+}
+
+struct thread_load_pointer_iterator
+{
+    using value_type        = unsigned int;
+    using difference_type   = std::ptrdiff_t;
+    using pointer           = unsigned int*;
+    using reference         = unsigned int&;
+    using iterator_category = std::random_access_iterator_tag;
+
+    unsigned int* ptr;
+
+    __device__ reference operator*() const
+    {
+        return *ptr;
+    }
+};
+
+// The int stored into an unsigned array and the non-pointer load both take the iterator overloads.
+__global__
+void thread_iterator_kernel(unsigned int* output, unsigned int* loaded)
+{
+    hipcub::ThreadStore(output + threadIdx.x, 1);
+    loaded[threadIdx.x] = hipcub::ThreadLoad(thread_load_pointer_iterator{output + threadIdx.x});
+}
+
+TEST(HipcubThreadIteratorTests, StoreAndLoad)
+{
+    int device_id = test_common_utils::obtain_device_from_ctest();
+    SCOPED_TRACE(testing::Message() << "with device_id= " << device_id);
+    HIP_CHECK(hipSetDevice(device_id));
+
+    constexpr unsigned int size = 64;
+
+    // The first half is stored to, the second half receives the loaded values
+    unsigned int* data;
+    HIP_CHECK(hipMalloc(&data, 2 * size * sizeof(unsigned int)));
+    HIP_CHECK(hipMemset(data, 0, 2 * size * sizeof(unsigned int)));
+
+    thread_iterator_kernel<<<1, size>>>(data, data + size);
+    HIP_CHECK(hipGetLastError());
+
+    std::vector<unsigned int> result(2 * size);
+    HIP_CHECK(hipMemcpy(result.data(), data, result.size() * sizeof(unsigned int), hipMemcpyDeviceToHost));
+    for(size_t i = 0; i < result.size(); i++)
+    {
+        ASSERT_EQ(result[i], 1u) << "where index = " << i;
+    }
+
+    HIP_CHECK(hipFree(data));
 }
 
 template<class Type>
