@@ -29,6 +29,9 @@
 
 #ifndef HIPCUB_ROCPRIM_THREAD_THREAD_LOAD_HPP_
 #define HIPCUB_ROCPRIM_THREAD_THREAD_LOAD_HPP_
+
+#include <type_traits>
+
 BEGIN_HIPCUB_NAMESPACE
 
 enum CacheLoadModifier : int32_t
@@ -42,12 +45,31 @@ enum CacheLoadModifier : int32_t
     LOAD_VOLATILE,  ///< Volatile (any memory space)
 };
 
+namespace detail
+{
+
+template<typename T>
+HIPCUB_DEVICE __forceinline__ T thread_load_access(void * ptr, std::true_type /* volatile */)
+{
+    return *static_cast<volatile T*>(ptr);
+}
+
+template<typename T>
+HIPCUB_DEVICE __forceinline__ T thread_load_access(void * ptr, std::false_type)
+{
+    T retval = 0;
+    // The cast keeps T's alignment; from void* the copy is split into bytes.
+    __builtin_memcpy(&retval, static_cast<T*>(ptr), sizeof(T));
+    return retval;
+}
+
+} // namespace detail
+
 template<CacheLoadModifier MODIFIER = LOAD_DEFAULT, typename T>
 HIPCUB_DEVICE __forceinline__ T AsmThreadLoad(void * ptr)
 {
-    T retval = 0;
-    __builtin_memcpy(&retval, ptr, sizeof(T));
-    return retval;
+    return detail::thread_load_access<T>(
+        ptr, std::integral_constant<bool, MODIFIER == LOAD_VOLATILE && std::is_arithmetic<T>::value>{});
 }
 
 #if HIPCUB_THREAD_LOAD_USE_CACHE_MODIFIERS == 1 && !defined(__HIP_PLATFORM_SPIRV__)

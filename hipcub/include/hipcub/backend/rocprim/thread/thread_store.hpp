@@ -29,6 +29,9 @@
 
 #ifndef HIPCUB_ROCPRIM_THREAD_THREAD_STORE_HPP_
 #define HIPCUB_ROCPRIM_THREAD_THREAD_STORE_HPP_
+
+#include <type_traits>
+
 BEGIN_HIPCUB_NAMESPACE
 
 enum CacheStoreModifier
@@ -41,12 +44,31 @@ enum CacheStoreModifier
     STORE_VOLATILE,  ///< Volatile shared (any memory space)
 };
 
+namespace detail
+{
+
+template<typename T>
+HIPCUB_DEVICE __forceinline__ void thread_store_access(void * ptr, T val, std::true_type /* volatile */)
+{
+    *static_cast<volatile T*>(ptr) = val;
+}
+
+template<typename T>
+HIPCUB_DEVICE __forceinline__ void thread_store_access(void * ptr, T val, std::false_type)
+{
+    // The cast keeps T's alignment; from void* the copy is split into bytes.
+    __builtin_memcpy(static_cast<T*>(ptr), &val, sizeof(T));
+}
+
+} // namespace detail
+
 // TODO add to detail namespace
 // TODO cleanup
 template<CacheStoreModifier MODIFIER = STORE_DEFAULT, typename T>
 HIPCUB_DEVICE __forceinline__ void AsmThreadStore(void * ptr, T val)
 {
-    __builtin_memcpy(ptr, &val, sizeof(T));
+    detail::thread_store_access<T>(
+        ptr, val, std::integral_constant<bool, MODIFIER == STORE_VOLATILE && std::is_arithmetic<T>::value>{});
 }
 
 #if HIPCUB_THREAD_STORE_USE_CACHE_MODIFIERS == 1 && !defined(__HIP_PLATFORM_SPIRV__)
