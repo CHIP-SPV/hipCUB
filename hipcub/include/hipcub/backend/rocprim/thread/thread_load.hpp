@@ -99,8 +99,7 @@ HIPCUB_DEVICE __forceinline__
 typename std::iterator_traits<InputIteratorT>::value_type ThreadLoad(InputIteratorT itr)
 {
     using T  = typename std::iterator_traits<InputIteratorT>::value_type;
-    T retval = ThreadLoad<MODIFIER>(&(*itr));
-    return retval;
+    return AsmThreadLoad<MODIFIER, T>(const_cast<T*>(&(*itr)));
 }
 
 template<CacheLoadModifier MODIFIER = LOAD_DEFAULT, typename T>
